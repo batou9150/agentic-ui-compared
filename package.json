@@ -14,10 +14,10 @@
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
-    "eslint": "10.12.0",
-    "prettier": "3.9.9",
+    "eslint": "10.16.0",
+    "prettier": "3.10.1",
     "typescript": "6.0.3",
-    "typescript-eslint": "8.71.0"
+    "typescript-eslint": "8.74.0"
   },
   "type": "module",
   "scripts": {
@@ -28,6 +28,6 @@
     "test": "npm test -w compare"
   },
   "overrides": {
-    "dompurify": "3.4.17"
+    "dompurify": "3.5.0"
   }
 }
