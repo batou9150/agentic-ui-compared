@@ -7,6 +7,7 @@ authors = [{ name = "Baptiste PIRAULT" }]
 requires-python = ">=3.14,<3.15"
 dependencies = [
     "weather-core",
+    "a2ui-agent",  # A2UI surfaces and catalog for MCP_APPS_UI=a2ui
     "mcp==2.3.0",
     "uvicorn==0.54.0",
     "starlette==1.10.0",
@@ -17,6 +18,7 @@ mcp-apps-server = "mcp_apps_server.__main__:main"
 
 [tool.uv.sources]
 weather-core = { workspace = true }
+a2ui-agent = { workspace = true }
 
 [build-system]
 requires = ["hatchling"]

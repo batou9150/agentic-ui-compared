@@ -41,27 +41,28 @@ export function mcpViews(page: Page): Frame[] {
 }
 
 /** Everything a user can read on one side: transcript text + view contents. */
+/** Text of a subtree, shadow roots included (A2UI surfaces render in them). */
+function deepText(root: Element): string {
+  const walk = (node: Node): string => {
+    if (node.nodeType === Node.TEXT_NODE) return node.textContent ?? "";
+    const el = node as Element;
+    const kids = [...(el.shadowRoot?.childNodes ?? []), ...node.childNodes];
+    const text = kids.map(walk).join("");
+    return el.tagName && /^(P|DIV|H\d|LI|SECTION|ARTICLE)$/.test(el.tagName) ? `${text}\n` : text;
+  };
+  return walk(root);
+}
+
+/** Everything a user can read on one side: transcript text + view contents. */
 export async function visibleText(page: Page, side: Side): Promise<string> {
-  // A2UI surfaces render inside shadow roots, which innerText does not enter.
-  const pane = await page
-    .getByTestId(`pane-${side}`)
-    .locator(".pane-body")
-    .evaluate((root) => {
-      const walk = (node: Node): string => {
-        if (node.nodeType === Node.TEXT_NODE) return node.textContent ?? "";
-        const el = node as Element;
-        const kids = [...(el.shadowRoot?.childNodes ?? []), ...node.childNodes];
-        const text = kids.map(walk).join("");
-        return el.tagName && /^(P|DIV|H\d|LI|SECTION|ARTICLE)$/.test(el.tagName) ? `${text}\n` : text;
-      };
-      return walk(root);
-    });
+  const pane = await page.getByTestId(`pane-${side}`).locator(".pane-body").evaluate(deepText);
   if (side === "a2ui") return pane;
+  // MCP views: hand-written DOM, or an A2UI renderer (?mcp=a2ui).
   const views = await Promise.all(
     mcpViews(page).map((f) =>
       f
         .locator("body")
-        .innerText()
+        .evaluate(deepText)
         .catch(() => ""),
     ),
   );

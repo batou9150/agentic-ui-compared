@@ -28,12 +28,14 @@ function harness(env: Record<string, string>): Plugin {
             // Scripted: backends on recorded fixtures with a frozen clock.
             scripted: {
               mcpUrl: `http://localhost:${env.SCRIPTED_MCP_APPS_PORT || 3101}/mcp`,
+              mcpA2uiUrl: `http://localhost:${env.SCRIPTED_MCP_APPS_A2UI_PORT || 3102}/mcp`,
               a2uiUrl: a2uiAgents.scripted,
               aguiUrl: "/api/agui/scripted",
             },
             // Live: backends on the real Open-Meteo API (cached), Gemini on both sides.
             live: {
               mcpUrl: `http://localhost:${env.MCP_APPS_PORT || 3001}/mcp`,
+              mcpA2uiUrl: `http://localhost:${env.MCP_APPS_A2UI_PORT || 3002}/mcp`,
               a2uiUrl: a2uiAgents.live,
               aguiUrl: "/api/agui/live",
             },

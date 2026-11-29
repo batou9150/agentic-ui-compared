@@ -25,3 +25,4 @@ blob-report/
 measurements/raw/
 .playwright-mcp/
 dist-agui/
+dist-mcp-app/

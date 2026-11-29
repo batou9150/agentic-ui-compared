@@ -2,7 +2,8 @@
 
 *Snapshot of 2026-10-04, dependencies refreshed on 2026-11-06, A2UI side
 moved to the released A2UI 1.0 spec on 2026-11-14, with Scripted and Live
-measurements, the S5 recording and the GIFs redone that day. MCP Apps spec
+measurements, the S5 recording and the GIFs redone that day. A2UI inside MCP
+Apps built and tried on 2026-11-29. MCP Apps spec
 `2026-01-26` (stable) with `@modelcontextprotocol/ext-apps` 2.0.3 and `mcp`
 2.3.0 (Python). A2UI spec 1.0 with `a2ui-agent-sdk` 0.10.0, `@a2ui/lit` 0.15.0 and `google-adk` 2.13.0.
 Exact pins in [docs/VERSIONS.md](docs/VERSIONS.md).*
@@ -53,6 +54,12 @@ winner: the two approaches answer different questions.
   any more, a larger renderer (+21% raw) and prompt (+10% characters, +5%
   input tokens per scenario in Live mode), and a stale peer
   range in `@a2ui/markdown-it` that silently broke rendering.
+- **They also stack, at a price.** An MCP App whose view is the A2UI
+  renderer was built and tried here: the host's model composed the S5 chart
+  inside the MCP App (3 runs of 3), but the view weighs 1.1 MB and the
+  catalog schema in `compose_ui` costs about 15 K input tokens on every LLM
+  call. See
+  [A2UI inside MCP Apps](#a2ui-inside-mcp-apps-stacking-instead-of-choosing).
 
 ## Side by side
 
@@ -590,6 +597,83 @@ call per click. Clicks are the real difference: they become conversation
 turns the model can reason about, at LLM latency and token cost, where the
 A2A path treats them like an MCP App view calling a tool.
 
+## A2UI inside MCP Apps: stacking instead of choosing
+
+*Built and tried on 2026-11-29, following the A2UI guide
+([a2ui.org/guides/a2ui-in-mcp-apps](https://a2ui.org/guides/a2ui-in-mcp-apps/))
+and the A2UI 1.0 announcement (2026-11-11), which says such views appear in
+Claude and Gemini. Tried in this repo's harness only, not in a real host.
+The numbers are single runs (Scripted) and 3 runs (Live S5), not
+`make measure` medians.*
+
+The two approaches stack: the MCP App view can be an A2UI renderer. The
+server variant `MCP_APPS_UI=a2ui` (`make mcp-apps-a2ui`, port 3002;
+`?mcp=a2ui` in the harness) keeps the same weather tools and changes what
+they return:
+
+- **One `ui://` view for every tool**: the A2UI Lit renderer, the weather
+  catalog (Chart, Clock) and the ext-apps `App`, as one self-contained HTML
+  file built from `a2ui/client` (`src/mcp-app.ts`).
+- **Tools return A2UI.** The text summary for the model, plus the designed
+  surfaces of the A2UI side (the same `a2ui_agent.surfaces` code) as an
+  embedded `application/a2ui+json` resource the view applies.
+- **Clicks call an app-only tool.** `ui_action` (`visibility: ["app"]`)
+  handles pick_place and set_forecast like the A2UI agent does, without the
+  model, and returns the A2UI messages that redraw the surface; the view
+  then sends `ui/update-model-context`.
+- **The host's model can compose.** `compose_ui` takes A2UI JSON written by
+  the host's model, validates it against the catalog and shows it. Its
+  description carries the catalog schema (29.8 K characters), which is the
+  only way to teach the schema to a model the server does not run.
+
+**What worked.** S1 to S4 render the same surfaces as the A2UI pane, the
+picker and forecast clicks redraw in place through `ui_action`, the clocks
+tick in the view, and the host's light or dark theme carries over (its
+variables are mapped onto `--a2ui-color-*`). Covered by
+`scenarios/e2e/mcp-a2ui.spec.ts` and `mcp-apps/server/tests/test_a2ui_server.py`.
+In Live mode, S5 worked 3 times out of 3: Gemini, acting as the host's
+model, fetched both forecasts with `show_ui=false`, wrote one createSurface
+with a four-series Chart, and `compose_ui` accepted it on the first try.
+
+| | MCP Apps, hand-written views | MCP Apps, A2UI view | A2UI over A2A |
+|---|---|---|---|
+| View or client, raw / gzip | 234 to 402 KB / 61 to 118 KB per view | 1,113 KB / 325 KB, one view | 952 KB / 281 KB, in the app |
+| Network, Scripted S1 / S3 | 237 / 421 KB | 1,094 / 1,101 KB | 3.1 / 9.4 KB |
+| First render, Scripted S1 to S4 | 57 to 87 ms | 144 to 372 ms | 3 to 4 ms |
+| `tools/list` at connect | a few KB | 36.6 KB | n/a |
+| Live input tokens, S1 / S3 (2 LLM calls) | 1.7 K / 1.9 K | 16.7 K / 16.9 K | 17.7 K / 17.9 K (2026-11-14) |
+| Live S5 | two single-city charts, 10 s, 2.6 K tokens | one composed chart, 28 to 38 s, 35 to 36 K tokens | one composed chart, 40 s (2026-11-14) |
+
+- **The renderer is paid per session, at a higher price.** The view is
+  4.6 times a hand-written one, and larger than the A2UI client: it needs
+  ext-apps on top, and two copies of zod (ext-apps wants zod 4,
+  `@a2ui/web_core` pins zod 3; npm refuses to install both in one workspace,
+  so ext-apps resolves from the root). It is read once per conversation;
+  every view then parses 1.1 MB, hence the slower first render.
+- **Composition costs every call, not only S5.** `compose_ui`'s description
+  is in the tool list, so the host sends the catalog schema with every LLM
+  call of the conversation: a plain "weather in Paris" costs 16.7 K input
+  tokens against 1.7 K, the same order as the A2UI agent's own prompt. A
+  server without `compose_ui` (designed surfaces only) would avoid it, and
+  lose S5.
+- **Data-only calls still get a view.** The host opens the tool's view for
+  every call, so the two `show_ui=false` fetches of S5 leave two empty
+  frames above the chart. Moving them to tools without a `ui://` link would
+  avoid it, at the cost of more tools in the list.
+- **Not measured.** This harness's host gives the model only the text
+  content of a tool result; a real host may also pass the embedded A2UI
+  JSON (2 to 4 KB per result) to its model. Claude Desktop and Gemini were
+  not tried.
+
+**Is it interesting?** For what it adds, yes: it is the only setup tried
+here that answers an off-script request (S5) with a new layout inside a
+host you do not control, with validation on the server and clicks that stay
+cheap (no model turn). It also lets one set of A2UI surfaces serve both your
+own A2UI client and MCP hosts. The price is a 1.1 MB view per session and,
+if the host's model composes, about 15 K extra input tokens on every call of
+the conversation. For designed views alone it is a worse MCP App: bigger and
+slower, with the look limited to the catalog, for the same result.
+
 ## When to pick which
 
 - **Pick MCP Apps** when the UI is a product in its own right (rich, custom,
@@ -606,3 +690,9 @@ A2A path treats them like an MCP App view calling a tool.
   (CopilotKit and similar) or when the model should see and reason about
   every click; A2A with clicks handled by the agent's code fits when clicks
   must stay cheap, fast and deterministic.
+- **Both, stacked**, when the UI must reach MCP Apps hosts you do not
+  control and answer requests no view was designed for, or when one set of
+  A2UI surfaces should serve your own client and MCP hosts; budget a 1.1 MB
+  view per session and, with `compose_ui`, the catalog schema in every LLM
+  call (see
+  [A2UI inside MCP Apps](#a2ui-inside-mcp-apps-stacking-instead-of-choosing)).

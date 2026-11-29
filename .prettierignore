@@ -1,5 +1,6 @@
 dist/
 dist-agui/
+dist-mcp-app/
 node_modules/
 .venv/
 uv.lock

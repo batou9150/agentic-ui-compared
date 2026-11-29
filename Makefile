@@ -1,6 +1,6 @@
 ENV_FILE := $(if $(wildcard .env),--env-file .env,)
 
-.PHONY: install test lint typecheck fixtures mcp-apps mcp-apps-views a2ui a2ui-agent a2ui-client compare compare-scripted e2e measure gifs record-s5
+.PHONY: install test lint typecheck fixtures mcp-apps mcp-apps-views mcp-apps-a2ui mcp-apps-a2ui-view a2ui a2ui-agent a2ui-client compare compare-scripted e2e measure gifs record-s5
 
 install:
 	uv sync
@@ -29,6 +29,14 @@ fixtures:
 mcp-apps-views:
 	npm run build -w mcp-apps/views
 
+# A2UI inside MCP Apps: the A2UI renderer as one ui:// view (MCP_APPS_UI=a2ui).
+mcp-apps-a2ui-view:
+	npm run build:mcp-app -w a2ui/client
+
+# The same MCP server with that single A2UI view, on :$${MCP_APPS_PORT:-3002}.
+mcp-apps-a2ui: mcp-apps-a2ui-view
+	MCP_APPS_UI=a2ui MCP_APPS_PORT=$${MCP_APPS_PORT:-3002} uv run $(ENV_FILE) mcp-apps-server
+
 # MCP server on http://localhost:$${MCP_APPS_PORT:-3001}/mcp (Streamable HTTP).
 mcp-apps: mcp-apps-views
 	uv run $(ENV_FILE) mcp-apps-server
@@ -50,11 +58,11 @@ a2ui:
 # ---- Comparison harness ----------------------------------------------------
 
 # Both backends twice (Scripted: fixtures, Live: real API) + UI on :8080.
-compare: mcp-apps-views
+compare: mcp-apps-views mcp-apps-a2ui-view
 	./scripts/compare.sh
 
 # Scripted backends only (no network, no LLM): what the e2e tests drive.
-compare-scripted: mcp-apps-views
+compare-scripted: mcp-apps-views mcp-apps-a2ui-view
 	COMPARE_SCRIPTED_ONLY=1 ./scripts/compare.sh
 
 # Playwright e2e on both panes, Scripted mode (starts compare-scripted itself).

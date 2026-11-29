@@ -1052,6 +1052,7 @@ name = "mcp-apps-server"
 version = "0.1.0"
 source = { editable = "mcp-apps/server" }
 dependencies = [
+    { name = "a2ui-agent" },
     { name = "mcp" },
     { name = "starlette" },
     { name = "uvicorn" },
@@ -1060,6 +1061,7 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
+    { name = "a2ui-agent", editable = "a2ui/agent" },
     { name = "mcp", specifier = "==2.3.0" },
     { name = "starlette", specifier = "==1.10.0" },
     { name = "uvicorn", specifier = "==0.54.0" },

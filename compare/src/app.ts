@@ -18,6 +18,7 @@ const SCENARIOS = loadScenarios(
 
 interface Endpoints {
   mcpUrl: string;
+  mcpA2uiUrl: string;
   a2uiUrl: string;
   aguiUrl: string;
 }
@@ -32,6 +33,10 @@ interface Config {
 const params = new URLSearchParams(location.search);
 // ?a2ui=agui runs the A2UI pane over AG-UI (same agent, renderer and catalog).
 const A2UI_TRANSPORT: Transport = params.get("a2ui") === "agui" ? "agui" : "a2a";
+// ?mcp=a2ui runs the MCP Apps pane against the server variant whose single
+// ui:// view is the A2UI renderer (A2UI inside MCP Apps).
+const MCP_A2UI = params.get("mcp") === "a2ui";
+const mcpLabel = MCP_A2UI ? "MCP Apps, A2UI view" : "MCP Apps";
 const transportLabel = (t: Transport) => (t === "agui" ? " over AG-UI" : t === "a2a" ? " over A2A" : "");
 
 @customElement("compare-app")
@@ -171,13 +176,16 @@ export class CompareApp extends LitElement {
     const pane =
       side === "mcp"
         ? html`<mcp-pane
-            .config=${{ ...this.config![this.mode], sandboxUrl: this.config!.sandboxUrl }}
+            .config=${{
+              mcpUrl: MCP_A2UI ? this.config![this.mode].mcpA2uiUrl : this.config![this.mode].mcpUrl,
+              sandboxUrl: this.config!.sandboxUrl,
+            }}
           ></mcp-pane>`
         : html`<a2ui-pane .config=${{ ...this.config![this.mode], transport: A2UI_TRANSPORT }}></a2ui-pane>`;
     const metrics = side === "mcp" ? this.mcp?.metrics : this.a2ui?.metrics;
     return html`<section class="pane" data-testid="pane-${side}">
       <h2 data-testid="pane-title-${side}">
-        ${side === "mcp" ? "MCP Apps" : `A2UI${transportLabel(A2UI_TRANSPORT)}`}
+        ${side === "mcp" ? mcpLabel : `A2UI${transportLabel(A2UI_TRANSPORT)}`}
       </h2>
       <div class="pane-body">${pane}</div>
       ${
@@ -262,7 +270,7 @@ export class CompareApp extends LitElement {
               (r) =>
                 html`<tr>
                   <td>${r.scenario}</td>
-                  <td>${r.side}${transportLabel(r.transport)}</td>
+                  <td>${r.side === "mcp" ? mcpLabel : r.side}${transportLabel(r.transport)}</td>
                   <td>${r.mode}</td>
                   <td>${r.networkBytes}</td>
                   <td>${r.uiBytes}</td>
